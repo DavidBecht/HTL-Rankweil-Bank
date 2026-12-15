@@ -1,102 +1,124 @@
-import anvil.tables as tables
-import anvil.tables.query as q
-from anvil.tables import app_tables
-import anvil.files
-from anvil.files import data_files
 import anvil.server
+from anvil.files import data_files
 import sqlite3
-import urllib.parse
-import anvil.js
 
-# This is a server module. It runs on the Anvil server,
-# rather than in the user's browser.
+# ---------------------------------------------------------------------------
+# ACHTUNG: Dieses Modul ist ABSICHTLICH unsicher (Lernbeispiel SQL-Injection).
+# Alle Abfragen werden per f-String zusammengebaut. Nicht als Vorlage für
+# echte Anwendungen verwenden!
 #
-# To allow anvil.server.call() to call functions here, we mark
-# them with @anvil.server.callable.
-# Here is an example - you can replace it with your own:
-#
-# @anvil.server.callable
-# def say_hello(name):
-#   print("Hello, " + name + "!")
-#   return 42
-@anvil.server.callable
-def get_login_state():
-  if "login" not in anvil.server.session:
-    anvil.server.session["login"] = False
-  return anvil.server.session["login"]
-@anvil.server.callable
-def set_session_accno(accno):
-  anvil.server.session["AccountNo"] = accno
-@anvil.server.callable
-def set_session_secureinput(secureinput):
-  anvil.server.session['secureinput'] = secureinput
-@anvil.server.callable
-def loadsessiondata():
+# Aufgabe 3 der Übung: Mache alle Funktionen unten sicher (Prepared Statements)
+# und halte dabei Namen, Parameter und Rückgabewerte gleich, damit der
+# Client-Code unverändert weiterläuft.
+# ---------------------------------------------------------------------------
+
+
+def _verbinden():
+  return sqlite3.connect(data_files["database.db"])
+
+
+def _lesen(query, alle=True):
+  """Führt eine Abfrage aus. Rückgabe: (ok, fehlertext, zeilen)."""
+  conn = _verbinden()
   try:
-    return anvil.server.session['AccountNo'], anvil.server.session['secureinput'], anvil.server.session['valid']
-  except:
-    return anvil.server.session['AccountNo'], anvil.server.session['secureinput']
-@anvil.server.callable
+    rows = conn.execute(query).fetchall() if alle else conn.execute(query).fetchone()
+  except Exception as e:
+    return False, str(e), None
+  finally:
+    conn.close()
+  if rows is None:
+    return True, None, None
+  return True, None, [list(r) for r in rows] if alle else list(rows)
 
+
+# --- Login ------------------------------------------------------------------
+
+@anvil.server.callable
 def get_user_simple(username, password):
-  with sqlite3.connect(data_files["database.db"]) as conn:
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
-    query = f"SELECT username FROM Users WHERE username = '{username}' AND password = '{password}'"
-    try:
-      cursor.execute(query)
-    except Exception as e:
-      return False, f"Login failed!\n\nQuery:\n{query}\n\nError:\n{e}", None
-    user = cursor.fetchone()
-    if user is None:
-      return False, f"Login Failed!\n\nQuery:\n{query}.", None
-    return True, "Login Successfull", dict(user)
+  """Login der Startseite (prüft nur Username und Passwort)."""
+  query = f"SELECT username FROM Users WHERE username = '{username}' AND password = '{password}'"
+  ok, err, row = _lesen(query, alle=False)
+  if not ok:
+    return False, f"Login failed!\n\nQuery:\n{query}\n\nError:\n{err}", None
+  if row is None:
+    return False, f"Login Failed!\n\nQuery:\n{query}", None
+  return True, "Login Successfull", {"username": row[0]}
+
 
 @anvil.server.callable
 def get_user_simple_2(username, password):
-  with sqlite3.connect(data_files["database.db"]) as conn:
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
-    query = f"SELECT username FROM Users WHERE username = '{username}' AND password = '{password}' AND isActive=1"
-    try:
-     cursor.execute(query)
-    except Exception as e:
-      return False, f"Login failed!\n\nQuery:\n{query}\n\nError:\n{e}", None
-    user = cursor.fetchone()
-    if user is None:
-      return False, f"Login Failed!\n\nQuery:\n{query}", None
-    return True, "Login Successfull", dict(user)
+  """Login der zweiten Seite (prüft zusätzlich, ob der Account aktiv ist)."""
+  query = f"SELECT username FROM Users WHERE username = '{username}' AND password = '{password}' AND isActive=1"
+  ok, err, row = _lesen(query, alle=False)
+  if not ok:
+    return False, f"Login failed!\n\nQuery:\n{query}\n\nError:\n{err}", None
+  if row is None:
+    return False, f"Login Failed!\n\nQuery:\n{query}", None
+  return True, "Login Successfull", {"username": row[0]}
+
 
 @anvil.server.callable
-def execute_query(query: str, fetchone: bool = True):
-  with sqlite3.connect(data_files["database.db"]) as conn:
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
-    try:
-      cursor.execute(query)
-    except Exception as e:
-      return False, str(e), None
-    res = cursor.fetchone() if fetchone else cursor.fetchall()
-    if res is None:
-      res = {}
-    elif fetchone:
-      res = dict(res)
-    else:
-      res = [dict(r) for r in res]
-  return True, None, res
+def check_exact_login(username, password):
+  """Prüft, ob die Eingaben exakt zu einem Datensatz passen.
+
+  Fängt einfache Injections ab: Eine echte Anmeldung liefert genau den
+  eingegebenen Usernamen und das eingegebene Passwort zurück.
+  Merkt sich bei Erfolg den Benutzer in der Session.
+  """
+  ok_u, _, row_u = _lesen(f"SELECT username FROM Users WHERE username = '{username}'", alle=False)
+  ok_p, _, row_p = _lesen(f"SELECT password FROM Users WHERE password = '{password}'", alle=False)
+  exakt = bool(ok_u and ok_p and row_u and row_p and row_u[0] == username and row_p[0] == password)
+  if exakt:
+    anvil.server.session["verified_user"] = username
+  else:
+    anvil.server.session.pop("verified_user", None)
+  return exakt
+
 
 @anvil.server.callable
-def execute_query_raw(query: str, fetchone: bool = True):
-  with sqlite3.connect(data_files["database.db"]) as conn:
-    cursor = conn.cursor()
-    try:
-      cursor.execute(query)
-    except Exception as e:
-      return False, str(e), None
-    res = cursor.fetchone() if fetchone else cursor.fetchall()
-  return True, None, res
+def get_accountno(username):
+  """Kontonummer zu einem Usernamen (oder None)."""
+  ok, _, row = _lesen(f"SELECT accountno FROM Users WHERE username = '{username}'", alle=False)
+  return row[0] if ok and row else None
 
-    
+
+@anvil.server.callable
+def get_session_role():
+  """Rolle des exakt angemeldeten Benutzers ('admin', 'user' oder None).
+
+  Wird nur gesetzt, wenn check_exact_login() erfolgreich war - mit einer
+  Injection allein kommt man hier also nicht zum Admin.
+  """
+  username = anvil.server.session.get("verified_user")
+  if not username:
+    return None
+  ok, _, row = _lesen(f"SELECT role FROM Users WHERE username = '{username}'", alle=False)
+  return row[0] if ok and row else None
+
+
 @anvil.server.callable
 def logout():
-  anvil.server.session["login"] = False
+  anvil.server.session.pop("verified_user", None)
+
+
+# --- Kontoseite ---------------------------------------------------------------
+
+@anvil.server.callable
+def get_balance(accountno):
+  """Kontostand zur Kontonummer (accountno kommt aus der URL!).
+
+  Rückgabe: (ok, fehlertext, zeilen, query) - die Query wird zur Anzeige
+  im Lernbeispiel mit zurückgegeben.
+  """
+  query = f"SELECT balance FROM Balances WHERE accountno = {accountno}"
+  ok, err, rows = _lesen(query)
+  return ok, err, rows, query
+
+
+@anvil.server.callable
+def search_transactions(accountno, term):
+  """Sucht im Kontoauszug nach dem Verwendungszweck."""
+  query = (f"SELECT verwendungszweck FROM Transactions "
+           f"WHERE accountno = {accountno} AND verwendungszweck LIKE '%{term}%'")
+  ok, err, rows = _lesen(query)
+  return ok, err, rows, query
