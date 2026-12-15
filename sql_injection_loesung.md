@@ -50,14 +50,14 @@ Eingabe im Feld *Username* (Passwort beliebig): `' or '1'='1' --`
 Die Abfrage lautet dann:
 
 ```sql
-SELECT username FROM Users WHERE username = '' or '1'='1' --' AND password = 'x'
+SELECT username, accountno FROM Users WHERE username = '' or '1'='1' --' AND password = 'x' AND isActive=1
 ```
 
 - Das erste `'` schließt den Text `username = ''`.
 - `or '1'='1'` ist eine Tautologie – die Bedingung ist für jede Zeile wahr.
-- `--` macht den Rest (`' AND password = …`) zum Kommentar. Die Passwortprüfung entfällt.
+- `--` macht den Rest (`' AND password = … AND isActive=1`) zum Kommentar. Passwort- und Aktiv-Prüfung entfallen.
 
-Die Startseite prüft danach noch, ob die Eingaben **exakt** zu einem Datensatz passen. Das tun sie nicht, also wirst du auf eine zweite Login-Seite weitergeleitet. Dort funktioniert dieselbe Eingabe noch einmal und du kommst auf die Kontoseite.
+Die Abfrage liefert die erste Zeile der Tabelle, du bist also als irgendein User eingeloggt (hier: `frodo`).
 
 *Ohne* `--` funktioniert es nur, wenn man die Eingabe `' or '1'='1` in **beide** Felder schreibt: `AND` bindet stärker als `OR`, also wäre sonst `'1'='1' AND password = '…'` falsch.
 
@@ -66,7 +66,7 @@ Die Startseite prüft danach noch, ob die Eingaben **exakt** zu einem Datensatz 
 ## Level 2 – Einloggen als bestimmter User
 
 :::assignment
-Logge dich als User `frodo` ein, ohne sein Passwort zu kennen. Schaffst du es auch beim **gesperrten** User `gollum`? Was verrät dir das über die Abfrage auf der zweiten Login-Seite?
+Logge dich als User `frodo` ein, ohne sein Passwort zu kennen. Schaffst du es auch beim **gesperrten** User `gollum`? Was verrät dir das über die Abfrage?
 :::
 
 <div class="solution">
@@ -76,7 +76,7 @@ Logge dich als User `frodo` ein, ohne sein Passwort zu kennen. Schaffst du es au
 Eingabe im Feld *Username*: `frodo' --` (Passwort leer oder beliebig).
 
 ```sql
-SELECT username FROM Users WHERE username = 'frodo' --' AND password = '' AND isActive=1
+SELECT username, accountno FROM Users WHERE username = 'frodo' --' AND password = '' AND isActive=1
 ```
 
 `--` schneidet die Passwortprüfung **und** die Bedingung `AND isActive=1` ab. Deshalb klappt es auch mit `gollum' --`, obwohl sein Account gesperrt ist (`isActive = 0`). Mit dem *richtigen* Passwort `MeinSchatz` wird `gollum` dagegen abgewiesen – nur die Injection umgeht die Sperre.
@@ -167,7 +167,7 @@ SELECT balance FROM Balances WHERE accountno = 0 UNION SELECT username || '|' ||
 - `||` verbindet zwei Spalten zu **einer** Zeile (nötig, weil nur eine Spalte angezeigt wird).
 - Die Spalte `role` kennst du aus Level 5.
 
-Ergebnis: `davidProf|kannNichtCoden`. Mit diesen Daten auf der Startseite eingeloggt erscheint die Erfolgsmeldung für Admins. Sie erscheint **nicht**, wenn man den Admin nur per Injection einloggt, denn die Seite prüft den echten Login.
+Ergebnis: `davidProf|kannNichtCoden`. Mit diesen Daten eingeloggt erscheint die Erfolgsmeldung für Admins. Sie erscheint **nicht**, wenn man den Admin nur per Injection einloggt (z. B. mit `davidProf' --`), denn der Server prüft den echten Login zusätzlich mit einer sicheren Abfrage.
 
 </div>
 
@@ -229,7 +229,7 @@ Nach dem Einbruch bekommst du die Datei `server_code/Backend.py` der Bank. Mache
 
 **Lösung:** Die vollständige Musterlösung steht in `loesung/Backend_sicher.py`.
 
-**Angreifbar** sind alle Funktionen mit f-String: `get_user_simple`, `get_user_simple_2`, `check_exact_login`, `get_accountno`, `get_session_role`, `get_balance`, `search_transactions`. Text sind `username`, `password` und der Suchbegriff, die Zahl ist `accountno`.
+**Angreifbar** sind die Funktionen mit f-String: `login`, `get_balance` und `search_transactions`. Text sind `username`, `password` und der Suchbegriff, die Zahl ist `accountno`. (Die Prüfung für die Admin-Meldung in `login` und `get_session_role` ist schon sicher.)
 
 **Prepared Statements:**
 
@@ -263,5 +263,5 @@ Die Datei `tests/test_injection.py` prüft automatisch, dass alle Level beim uns
 # Zusatz – Offline-Variante mit Flask
 
 :::info
-Ohne Internet gibt es denselben Einbruch als lokalen Flask-Server (`sql_injection_angabe/start_server.py`, Port 5001) mit denselben Tabellen und Daten. Auch dort gilt: einloggen, alle User samt Kontostand finden und das Admin-Passwort herausfinden. Als Beweis meldet der Server „Congratulations“, sobald man sich regulär als Admin anmeldet. Aufgabe 3 (absichern) funktioniert analog, die „echte“ Implementation liegt in `sql_injection_server.py`.
+Ohne Internet gibt es einen ähnlichen Einbruch als lokalen Flask-Server (`sql_injection_angabe/start_server.py`, Port 5001) mit denselben Tabellen und Daten. Auch dort gilt: einloggen, alle User samt Kontostand finden und das Admin-Passwort herausfinden. Als Beweis meldet der Server „Congratulations“, sobald man sich regulär als Admin anmeldet. Aufgabe 3 (absichern) funktioniert analog, die „echte“ Implementation liegt in `sql_injection_server.py`.
 :::

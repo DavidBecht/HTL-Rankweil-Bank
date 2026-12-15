@@ -14,15 +14,10 @@ class Startpage(StartpageTemplate):
     username = self.textbox_username.text
     password = self.textbox_passwort.text
 
-    ok, msg, user = anvil.server.call("get_user_simple", username, password)
-    if not ok or not user or user.get("username") is None:
+    ok, msg, user = anvil.server.call("login", username, password)
+    if not ok or not user:
       self.textarea_error.text = msg
       return
 
-    # Der Server prüft zusätzlich, ob die Eingaben exakt zu einem Datensatz passen.
-    if anvil.server.call("check_exact_login", username, password):
-      accountno = anvil.server.call("get_accountno", username)
-      routing.set_url_hash(url_pattern="users", url_dict={'username': username, 'accountno': accountno})
-    else:
-      # Verdächtig: zweite Anmeldung auf einer weiteren Seite verlangen.
-      routing.set_url_hash(url_pattern='login', url_dict={'username': username})
+    routing.set_url_hash(url_pattern="users",
+                         url_dict={'username': user['username'], 'accountno': user['accountno']})

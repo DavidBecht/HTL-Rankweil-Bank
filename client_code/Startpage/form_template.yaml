@@ -34,7 +34,7 @@ components:
       type: Button
     - layout_properties: {}
       name: text_area_1
-      properties: {background: '#80ff00', bold: false, enabled: false, foreground: 'theme:On Secondary Container', height: 84, text: 'Versuche den SQL-Befehl mit einem speziellen SQL-Zeichen zu unterbrechen und füge anschließend eine Bedingung ein, die immer wahr ist.', tooltip: Hinweis}
+      properties: {background: '#80ff00', bold: false, enabled: false, foreground: 'theme:On Secondary Container', height: 120, text: 'Versuche den SQL-Befehl mit einem speziellen SQL-Zeichen zu unterbrechen und füge anschließend eine Bedingung ein, die immer wahr ist. Die Abfrage prüft noch weitere Bedingungen: Mit SQL-Kommentaren kannst du den Rest ausblenden.', tooltip: Hinweis}
       type: TextArea
     - layout_properties: {}
       name: textarea_error
