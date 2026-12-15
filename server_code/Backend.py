@@ -17,6 +17,13 @@ def _verbinden():
   return sqlite3.connect(data_files["database.db"])
 
 
+def _angemeldeter_user():
+  """Benutzer des exakten Logins (anvil.server.session kennt nur [] und in)."""
+  if "verified_user" in anvil.server.session:
+    return anvil.server.session["verified_user"]
+  return None
+
+
 def _lesen(query, alle=True):
   """Führt eine Abfrage aus. Rückgabe: (ok, fehlertext, zeilen)."""
   conn = _verbinden()
@@ -71,7 +78,7 @@ def check_exact_login(username, password):
   if exakt:
     anvil.server.session["verified_user"] = username
   else:
-    anvil.server.session.pop("verified_user", None)
+    anvil.server.session["verified_user"] = None
   return exakt
 
 
@@ -89,7 +96,7 @@ def get_session_role():
   Wird nur gesetzt, wenn check_exact_login() erfolgreich war - mit einer
   Injection allein kommt man hier also nicht zum Admin.
   """
-  username = anvil.server.session.get("verified_user")
+  username = _angemeldeter_user()
   if not username:
     return None
   ok, _, row = _lesen(f"SELECT role FROM Users WHERE username = '{username}'", alle=False)
@@ -98,7 +105,7 @@ def get_session_role():
 
 @anvil.server.callable
 def logout():
-  anvil.server.session.pop("verified_user", None)
+  anvil.server.session["verified_user"] = None
 
 
 # --- Kontoseite ---------------------------------------------------------------
